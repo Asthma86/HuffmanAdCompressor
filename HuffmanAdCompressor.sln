@@ -1,0 +1,25 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.14.36414.22
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "HuffmanAdCompressor", "HuffmanAdCompressor.csproj", "{7F63CEBA-B595-4860-986E-B3A40C2DF7FA}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{7F63CEBA-B595-4860-986E-B3A40C2DF7FA}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{7F63CEBA-B595-4860-986E-B3A40C2DF7FA}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{7F63CEBA-B595-4860-986E-B3A40C2DF7FA}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{7F63CEBA-B595-4860-986E-B3A40C2DF7FA}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ExtensibilityGlobals) = postSolution
+		SolutionGuid = {1CEF6017-075F-4923-A341-EE2936C88E24}
+	EndGlobalSection
+EndGlobal
