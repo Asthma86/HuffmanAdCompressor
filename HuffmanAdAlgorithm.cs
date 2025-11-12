@@ -1,7 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Text;
 
 namespace HuffmanCompressor
 {
@@ -12,76 +11,75 @@ namespace HuffmanCompressor
         public AdaptiveNode Parent { get; set; }
         public AdaptiveNode Left { get; set; }
         public AdaptiveNode Right { get; set; }
+        public int Order { get; set; }
 
-        public AdaptiveNode(byte? symbol = null, int weight = 0)
+        public AdaptiveNode(byte? symbol = null, int weight = 0, int order = 0)
         {
             Symbol = symbol;
             Weight = weight;
+            Order = order;
         }
 
-        public bool IsZeroNode => Symbol == null;
-        public bool IsLeaf => Left == null && Right == null;
+        public bool IsNyt => Symbol == null && Weight == 0 && Left == null && Right == null;
+        public bool IsLeaf => Left == null && Right == null && Symbol != null;
     }
 
     public class AdaptiveHuffman
     {
         private AdaptiveNode root;
-        private AdaptiveNode zeroNode;
-        private readonly Dictionary<byte, AdaptiveNode> symbolToNode;
+        private AdaptiveNode nyt;
+        private int order;
+        private readonly Dictionary<byte, AdaptiveNode> seen;
 
         public AdaptiveHuffman()
         {
-            symbolToNode = new Dictionary<byte, AdaptiveNode>();
-            zeroNode = new AdaptiveNode(null, 0);
-            root = zeroNode;
+            order = 512;
+            seen = new Dictionary<byte, AdaptiveNode>();
+            root = new AdaptiveNode(null, 0, order);
+            nyt = root;
         }
 
         public void EncodeByte(byte symbol, BitWriter writer)
         {
             var path = new List<bool>();
-
-            if (symbolToNode.TryGetValue(symbol, out AdaptiveNode node))
+            if (seen.TryGetValue(symbol, out var node))
             {
                 GetPathToNode(node, path);
+                foreach (bool bit in path)
+                    writer.WriteBit(bit);
+                Update(node);
             }
             else
             {
-                GetPathToNode(zeroNode, path);
+                GetPathToNode(nyt, path);
+                foreach (bool bit in path)
+                    writer.WriteBit(bit);
                 writer.WriteBits(GetByteBits(symbol));
-                AddNewSymbol(symbol);
-                return;
+                Insert(symbol);
             }
-
-            foreach (bool bit in path)
-                writer.WriteBit(bit);
-
-            UpdateTree(node);
         }
 
         public byte DecodeByte(BitReader reader)
         {
-            AdaptiveNode current = root;
-
-            while (!current.IsLeaf)
+            var current = root;
+            while (!current.IsLeaf && !current.IsNyt)
             {
                 bool bit = reader.ReadBit();
                 current = bit ? current.Right : current.Left;
-
                 if (current == null)
                     throw new InvalidDataException("Повреждённый поток: null узел");
             }
 
-            if (current.IsZeroNode)
+            if (current.IsNyt)
             {
-                byte symbol = reader.ReadByte(); //8 бит
-                AddNewSymbol(symbol);
-                UpdateTree(symbolToNode[symbol]);
+                byte symbol = reader.ReadByte();
+                Insert(symbol);
                 return symbol;
             }
             else
             {
                 byte symbol = current.Symbol.Value;
-                UpdateTree(current);
+                Update(current);
                 return symbol;
             }
         }
@@ -89,66 +87,121 @@ namespace HuffmanCompressor
         private void GetPathToNode(AdaptiveNode node, List<bool> path)
         {
             var current = node;
-            while (current != root)
+            while (current.Parent != null)
             {
-                path.Add(current == current.Parent.Left ? false : true);
+                path.Add(current == current.Parent.Right); // true = 1, false = 0
                 current = current.Parent;
             }
             path.Reverse();
         }
 
-        private void AddNewSymbol(byte symbol)
+        private void Insert(byte symbol)
         {
-            var newZero = new AdaptiveNode(null, 0);
-            var newLeaf = new AdaptiveNode(symbol, 1);
+            AdaptiveNode newLeaf; // ← Объявляем здесь, один раз
 
-            newLeaf.Parent = zeroNode;
-            newZero.Parent = zeroNode;
+            if (nyt == root)
+            {
+                // Первый символ: root → (nyt, leaf)
+                order--;
+                nyt = new AdaptiveNode(null, 0, order);
+                order--;
+                newLeaf = new AdaptiveNode(symbol, 1, order); // ← Присваиваем
 
-            zeroNode.Left = newLeaf;
-            zeroNode.Right = newZero;
-            zeroNode.Weight = 1;
+                root.Left = nyt;
+                root.Right = newLeaf;
+                nyt.Parent = root;
+                newLeaf.Parent = root;
+                seen[symbol] = newLeaf;
+                root.Weight = 1;
+                return;
+            }
 
-            symbolToNode[symbol] = newLeaf;
-            zeroNode = newZero;
+            // Обычный случай: спавним newExt вместо nyt
+            var spawn = nyt;
+            var newExt = new AdaptiveNode(null, 0, spawn.Order);
+            newExt.Parent = spawn.Parent;
+
+            if (spawn.Parent.Left == spawn)
+                spawn.Parent.Left = newExt;
+            else
+                spawn.Parent.Right = newExt;
+
+            order--;
+            nyt = new AdaptiveNode(null, 0, order);
+            order--;
+            newLeaf = new AdaptiveNode(symbol, 0, order); // ← Присваиваем снова
+
+            newExt.Left = nyt;
+            newExt.Right = newLeaf;
+            nyt.Parent = newExt;
+            newLeaf.Parent = newExt;
+            seen[symbol] = newLeaf;
+
+            Update(newExt);
         }
 
-        private void UpdateTree(AdaptiveNode node)
+        private void Update(AdaptiveNode node)
         {
             while (node != null)
             {
-                node.Weight++;
-
-                var sibling = GetSibling(node);
-                if (sibling != null && sibling.Weight < node.Weight && !sibling.IsZeroNode)
+                var largest = FindLargestOrder(node.Weight);
+                if (largest != null && largest != node && largest != node.Parent && !IsAncestor(node, largest))
                 {
-                    SwapWithSibling(node, sibling);
+                    Swap(node, largest);
                 }
-
+                node.Weight++;
                 node = node.Parent;
             }
         }
 
-        private AdaptiveNode GetSibling(AdaptiveNode node)
+        private AdaptiveNode FindLargestOrder(int weight)
         {
-            if (node.Parent == null) return null;
-            return node.Parent.Left == node ? node.Parent.Right : node.Parent.Left;
+            AdaptiveNode maxNode = null;
+            var stack = new Stack<AdaptiveNode>();
+            stack.Push(root);
+
+            while (stack.Count > 0)
+            {
+                var n = stack.Pop();
+                if (n.Weight == weight)
+                {
+                    if (maxNode == null || n.Order > maxNode.Order)
+                        maxNode = n;
+                }
+                if (n.Right != null) stack.Push(n.Right);
+                if (n.Left != null) stack.Push(n.Left);
+            }
+            return maxNode;
         }
 
-        private void SwapWithSibling(AdaptiveNode node, AdaptiveNode sibling)
+        private bool IsAncestor(AdaptiveNode ancestor, AdaptiveNode node)
         {
-            var nodeParent = node.Parent;
-            var siblingParent = sibling.Parent;
+            var current = node.Parent;
+            while (current != null)
+            {
+                if (current == ancestor) return true;
+                current = current.Parent;
+            }
+            return false;
+        }
 
-            if (nodeParent.Left == node) nodeParent.Left = sibling;
-            else nodeParent.Right = sibling;
+        private void Swap(AdaptiveNode n1, AdaptiveNode n2)
+        {
+            if (n1 == n2 || n1.Parent == null || n2.Parent == null) return;
 
-            if (siblingParent.Left == sibling) siblingParent.Left = node;
-            else siblingParent.Right = node;
+            var p1 = n1.Parent;
+            var p2 = n2.Parent;
 
-            var temp = node.Parent;
-            node.Parent = sibling.Parent;
-            sibling.Parent = temp;
+            if (p1.Left == n1) p1.Left = n2; else p1.Right = n2;
+            if (p2.Left == n2) p2.Left = n1; else p2.Right = n1;
+
+            var tempParent = n1.Parent;
+            n1.Parent = n2.Parent;
+            n2.Parent = tempParent;
+
+            var tempOrder = n1.Order;
+            n1.Order = n2.Order;
+            n2.Order = tempOrder;
         }
 
         private static IEnumerable<bool> GetByteBits(byte b)
@@ -157,19 +210,20 @@ namespace HuffmanCompressor
                 yield return (b & (1 << i)) != 0;
         }
 
+        // === Сжатие / Распаковка ===
         public static void Compress(string inputPath, string outputPath)
         {
             var huffman = new AdaptiveHuffman();
             using var input = new FileStream(inputPath, FileMode.Open);
             using var output = new FileStream(outputPath, FileMode.Create);
             using var writer = new BitWriter(output);
-            //записываем размер исходного файла (в байтах) как 8 байтовое число
-            long originalSize = input.Length;
-            byte[] sizeBytes = BitConverter.GetBytes(originalSize);
+
+            // Записываем размер исходного файла (8 байт)
+            byte[] sizeBytes = BitConverter.GetBytes(input.Length);
             foreach (byte b in sizeBytes)
                 writer.WriteBits(GetByteBits(b));
 
-            byte[] buffer = new byte[4096];
+            var buffer = new byte[4096];
             int bytesRead;
             while ((bytesRead = input.Read(buffer, 0, buffer.Length)) > 0)
             {
@@ -186,14 +240,12 @@ namespace HuffmanCompressor
             using var output = new FileStream(outputPath, FileMode.Create);
             using var reader = new BitReader(input);
 
-            //читаем размер исходного файла (8 байт)
-            byte[] sizeBytes = new byte[8];
+            // Читаем размер
+            var sizeBytes = new byte[8];
             for (int i = 0; i < 8; i++)
-            {
-                sizeBytes[i] = reader.ReadByte(); //используем ReadByte, который читает 8 бит
-            }
+                sizeBytes[i] = reader.ReadByte();
             long originalSize = BitConverter.ToInt64(sizeBytes, 0);
-            //декодируем ровно originalSize байт
+
             for (long i = 0; i < originalSize; i++)
             {
                 byte symbol = huffman.DecodeByte(reader);
@@ -202,19 +254,18 @@ namespace HuffmanCompressor
         }
     }
 
+    // === BitWriter / BitReader (без изменений) ===
     public class BitWriter : IDisposable
     {
         private readonly Stream stream;
         private byte currentByte;
         private int bitCount;
-
         public BitWriter(Stream stream) => this.stream = stream;
 
         public void WriteBit(bool bit)
         {
             if (bit) currentByte |= (byte)(1 << (7 - bitCount));
-            bitCount++;
-            if (bitCount == 8)
+            if (++bitCount == 8)
             {
                 stream.WriteByte(currentByte);
                 currentByte = 0;
@@ -244,30 +295,21 @@ namespace HuffmanCompressor
     {
         private readonly Stream stream;
         private byte currentByte;
-        private int bitPos = 8; //8 = нужно загрузить новый байт
+        private int bitPos = 8;
         private bool isEof = false;
 
-        public BitReader(Stream stream)
-        {
-            this.stream = stream;
-        }
+        public BitReader(Stream stream) => this.stream = stream;
 
         public bool ReadBit()
         {
             if (isEof) throw new EndOfStreamException();
-
             if (bitPos == 8)
             {
                 int b = stream.ReadByte();
-                if (b == -1)
-                {
-                    isEof = true;
-                    throw new EndOfStreamException();
-                }
+                if (b == -1) { isEof = true; throw new EndOfStreamException(); }
                 currentByte = (byte)b;
                 bitPos = 0;
             }
-
             bool bit = (currentByte & (1 << (7 - bitPos))) != 0;
             bitPos++;
             return bit;
@@ -277,10 +319,8 @@ namespace HuffmanCompressor
         {
             byte result = 0;
             for (int i = 7; i >= 0; i--)
-            {
                 if (ReadBit())
                     result |= (byte)(1 << i);
-            }
             return result;
         }
 
