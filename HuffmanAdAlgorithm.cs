@@ -26,10 +26,10 @@ namespace HuffmanCompressor
 
     public class AdaptiveHuffman
     {
-        private AdaptiveNode root;
-        private AdaptiveNode nyt;
+        public AdaptiveNode root;
+        public AdaptiveNode nyt;
         private int order;
-        private readonly Dictionary<byte, AdaptiveNode> seen;
+        public Dictionary<byte, AdaptiveNode> seen;
 
         public AdaptiveHuffman()
         {
@@ -89,7 +89,7 @@ namespace HuffmanCompressor
             var current = node;
             while (current.Parent != null)
             {
-                path.Add(current == current.Parent.Right); // true = 1, false = 0
+                path.Add(current == current.Parent.Right); //true = 1, false = 0
                 current = current.Parent;
             }
             path.Reverse();
@@ -97,15 +97,14 @@ namespace HuffmanCompressor
 
         private void Insert(byte symbol)
         {
-            AdaptiveNode newLeaf; // ← Объявляем здесь, один раз
+            AdaptiveNode newLeaf; 
 
             if (nyt == root)
             {
-                // Первый символ: root → (nyt, leaf)
                 order--;
                 nyt = new AdaptiveNode(null, 0, order);
                 order--;
-                newLeaf = new AdaptiveNode(symbol, 1, order); // ← Присваиваем
+                newLeaf = new AdaptiveNode(symbol, 1, order);
 
                 root.Left = nyt;
                 root.Right = newLeaf;
@@ -116,7 +115,6 @@ namespace HuffmanCompressor
                 return;
             }
 
-            // Обычный случай: спавним newExt вместо nyt
             var spawn = nyt;
             var newExt = new AdaptiveNode(null, 0, spawn.Order);
             newExt.Parent = spawn.Parent;
@@ -129,7 +127,7 @@ namespace HuffmanCompressor
             order--;
             nyt = new AdaptiveNode(null, 0, order);
             order--;
-            newLeaf = new AdaptiveNode(symbol, 0, order); // ← Присваиваем снова
+            newLeaf = new AdaptiveNode(symbol, 0, order); 
 
             newExt.Left = nyt;
             newExt.Right = newLeaf;
@@ -210,7 +208,6 @@ namespace HuffmanCompressor
                 yield return (b & (1 << i)) != 0;
         }
 
-        // === Сжатие / Распаковка ===
         public static void Compress(string inputPath, string outputPath)
         {
             var huffman = new AdaptiveHuffman();
@@ -218,7 +215,6 @@ namespace HuffmanCompressor
             using var output = new FileStream(outputPath, FileMode.Create);
             using var writer = new BitWriter(output);
 
-            // Записываем размер исходного файла (8 байт)
             byte[] sizeBytes = BitConverter.GetBytes(input.Length);
             foreach (byte b in sizeBytes)
                 writer.WriteBits(GetByteBits(b));
@@ -240,7 +236,6 @@ namespace HuffmanCompressor
             using var output = new FileStream(outputPath, FileMode.Create);
             using var reader = new BitReader(input);
 
-            // Читаем размер
             var sizeBytes = new byte[8];
             for (int i = 0; i < 8; i++)
                 sizeBytes[i] = reader.ReadByte();
@@ -252,9 +247,31 @@ namespace HuffmanCompressor
                 output.WriteByte(symbol);
             }
         }
+        public static AdaptiveHuffman CompressAndReturnTree(string inputPath, string outputPath)
+        {
+            var huffman = new AdaptiveHuffman();
+
+            using var input = new FileStream(inputPath, FileMode.Open);
+            using var output = new FileStream(outputPath, FileMode.Create);
+            using var writer = new BitWriter(output);
+
+            byte[] sizeBytes = BitConverter.GetBytes(input.Length);
+            foreach (byte b in sizeBytes)
+                writer.WriteBits(GetByteBits(b));
+
+            var buffer = new byte[8192];
+            int bytesRead;
+            while ((bytesRead = input.Read(buffer, 0, buffer.Length)) > 0)
+            {
+                for (int i = 0; i < bytesRead; i++)
+                    huffman.EncodeByte(buffer[i], writer);
+            }
+            writer.Flush();
+
+            return huffman; 
+        }
     }
 
-    // === BitWriter / BitReader (без изменений) ===
     public class BitWriter : IDisposable
     {
         private readonly Stream stream;

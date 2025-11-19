@@ -6,8 +6,10 @@ namespace HuffmanCompressor
 {
     public partial class Form1 : Form
     {
-        private string selectedFilePath;        
-        private string selectedCompressedPath;  
+        private string selectedFilePath;
+        private string selectedCompressedPath;
+
+        private AdaptiveHuffman lastCompressedTree;
 
         public Form1()
         {
@@ -54,13 +56,19 @@ namespace HuffmanCompressor
                 try
                 {
                     progressBar1.Value = 0;
-                    AdaptiveHuffman.Compress(selectedFilePath, dlg.FileName);
+                    progressBar1.Style = ProgressBarStyle.Marquee;
+
+                    lastCompressedTree = AdaptiveHuffman.CompressAndReturnTree(selectedFilePath, dlg.FileName);
+
+                    progressBar1.Style = ProgressBarStyle.Continuous;
                     progressBar1.Value = 100;
-                    MessageBox.Show("Сжатие завершено.");
+
+                    MessageBox.Show("Сжатие завершено!\n\nТеперь нажми кнопку «Показать дерево» ↓",
+                                  "Успех!", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show("Ошибка: " + ex.Message);
+                    MessageBox.Show("Ошибка при сжатии: " + ex.Message, "Ошибка", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 }
             }
         }
@@ -70,7 +78,7 @@ namespace HuffmanCompressor
             if (string.IsNullOrEmpty(selectedCompressedPath)) return;
 
             SaveFileDialog dlg = new SaveFileDialog();
-            dlg.Filter = "Текст (*.txt)|*.txt";
+            dlg.Filter = "Текст (*.txt)|*.txt|Все файлы (*.*)|*.*";
             dlg.FileName = Path.GetFileNameWithoutExtension(selectedCompressedPath) + "_restored.txt";
 
             if (dlg.ShowDialog() == DialogResult.OK)
@@ -84,13 +92,27 @@ namespace HuffmanCompressor
 
                     progressBar1.Style = ProgressBarStyle.Continuous;
                     progressBar1.Value = 100;
-                    MessageBox.Show("Разжатие завершено.");
+
+                    MessageBox.Show("Разжатие успешно завершено!", "Готово", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show("Ошибка: " + ex.Message);
+                    MessageBox.Show("Ошибка при разжатии: " + ex.Message, "Ошибка", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 }
             }
         }
+        private void btnShowTree_Click(object sender, EventArgs e)
+        {
+            if (lastCompressedTree == null)
+            {
+                MessageBox.Show("Сначала нужно сжать файл, чтобы построить дерево",
+                              "Нет данных", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            var treeForm = new HuffmanTreeForm(lastCompressedTree);
+            treeForm.Show(); 
+        }
+
     }
 }

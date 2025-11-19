@@ -33,6 +33,7 @@
             btnCompress = new Button();
             progressBar1 = new ProgressBar();
             btnDecompress = new Button();
+            btnShowTree = new Button();
             SuspendLayout();
             // 
             // lblFilePath
@@ -82,11 +83,22 @@
             btnDecompress.UseVisualStyleBackColor = true;
             btnDecompress.Click += btnDecompress_Click;
             // 
+            // btnShowTree
+            // 
+            btnShowTree.Location = new Point(180, 160);
+            btnShowTree.Name = "btnShowTree";
+            btnShowTree.Size = new Size(131, 23);
+            btnShowTree.TabIndex = 5;
+            btnShowTree.Text = "Показать дерево";
+            btnShowTree.UseVisualStyleBackColor = true;
+            btnShowTree.Click += btnShowTree_Click;
+            // 
             // Form1
             // 
             AutoScaleDimensions = new SizeF(7F, 15F);
             AutoScaleMode = AutoScaleMode.Font;
             ClientSize = new Size(800, 450);
+            Controls.Add(btnShowTree);
             Controls.Add(btnDecompress);
             Controls.Add(progressBar1);
             Controls.Add(btnCompress);
@@ -105,5 +117,6 @@
         private Button btnCompress;
         private ProgressBar progressBar1;
         private Button btnDecompress;
+        private Button btnShowTree;
     }
 }
